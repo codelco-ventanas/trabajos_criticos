@@ -60,23 +60,50 @@
 
 <!-- ======================= ESCENARIO ======================= -->
 <main class="escenario">
-  <div id="mapa"></div>
-  <div class="filtro-empresa" id="filtroEmpresa">
-    <select id="selEmpresa" aria-label="Filtrar por empresa">
-      <option value="">Todas las empresas</option>
-    </select>
-    <button class="quitar-empresa" id="btnQuitarEmpresa" hidden
-            aria-label="Quitar el filtro de empresa" title="Ver todas las empresas">✕</button>
-  </div>
+  <!-- La zona del mapa es el marco de referencia de todo lo que
+       flota sobre el plano: así las flechas de los costados quedan
+       pegadas a la fotografía y no al borde del panel lateral. -->
+  <div class="zona-mapa">
+    <div id="mapa"></div>
 
-  <button class="btn chico reencuadrar" id="btnEncuadrar" title="Ver todo el plano">Ver todo el plano</button>
+    <div class="filtro-empresa" id="filtroEmpresa">
+      <select id="selEmpresa" aria-label="Filtrar por empresa">
+        <option value="">Todas las empresas</option>
+      </select>
+      <button class="quitar-empresa" id="btnQuitarEmpresa" hidden
+              aria-label="Quitar el filtro de empresa" title="Ver todas las empresas">✕</button>
+    </div>
 
-  <!-- Aviso durante la elección del punto -->
-  <div class="guia" id="guia">
-    <p>Toca en el plano el lugar exacto del trabajo.
-      <small>Puedes acercar la imagen antes de marcar. Después podrás corregirlo.</small>
-    </p>
-    <button class="btn chico" id="btnCancelarPunto">Cancelar</button>
+    <!-- Sector que se está mostrando -->
+    <div class="sello-mapa" id="selloMapa">Vista central</div>
+
+    <!-- Saltos al sector de al lado -->
+    <button class="salto-mapa izquierda" id="saltoIzq" hidden>
+      <span class="salto-circulo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+             stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+      </span>
+      <span class="salto-nombre" id="saltoIzqNombre"></span>
+    </button>
+
+    <button class="salto-mapa derecha" id="saltoDer" hidden>
+      <span class="salto-circulo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+             stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+      </span>
+      <span class="salto-nombre" id="saltoDerNombre"></span>
+    </button>
+
+    <button class="btn chico reencuadrar" id="btnEncuadrar" title="Ver todo el plano">Ver todo el plano</button>
+
+    <!-- Aviso durante la elección del punto -->
+    <div class="guia" id="guia">
+      <p>Toca en el plano el lugar exacto del trabajo.
+        <small>Puedes acercar la imagen antes de marcar, y cambiar de sector con las flechas.
+          Después podrás corregirlo.</small>
+      </p>
+      <button class="btn chico" id="btnCancelarPunto">Cancelar</button>
+    </div>
   </div>
 
   <!-- Panel lateral / hoja inferior -->

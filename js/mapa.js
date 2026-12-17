@@ -10,9 +10,14 @@
 //  no en píxeles, de modo que un mismo punto significa el mismo
 //  lugar para todos los usuarios y sigue siendo válido si mañana
 //  reemplazas la imagen por una de mayor resolución.
+//
+//  Son tres planos —sector izquierdo, vista central y sector
+//  derecho— que comparten un mismo lienzo. Ver js/mapas.js para el
+//  porqué de esa decisión.
 // ============================================================
 
-import { MAPA, TIPOS } from './config.js';
+import { TIPOS } from './config.js';
+import { LIENZO, MAPAS, MAPA_INICIAL, mapaDe, rectDe } from './mapas.js';
 import { estadoDe } from './vigencia.js';
 
 let mapa;
@@ -23,14 +28,39 @@ let alElegirPunto = null;  // callback del modo "elegir ubicación"
 let alAbrirTrabajo = null;
 let seMovioElUsuario = false;
 let conjuntoDibujado = null;   // qué marcadores están puestos ahora
+let capaPlano = null;          // la fotografía que se está mostrando
+let mapaActual = MAPA_INICIAL; // clave del plano visible
 
-const limites = [[0, 0], [MAPA.alto, MAPA.ancho]];
+// El lienzo completo, común a los tres planos.
+const limites = [[0, 0], [LIENZO.alto, LIENZO.ancho]];
 
-const aLatLng = (x, y) => [(1 - y) * MAPA.alto, x * MAPA.ancho];
-const aNormalizado = (latlng) => ({
-  x: Math.min(1, Math.max(0, latlng.lng / MAPA.ancho)),
-  y: Math.min(1, Math.max(0, 1 - latlng.lat / MAPA.alto))
-});
+/** Rectángulo que ocupa el plano visible dentro del lienzo. */
+const rectActual = () => rectDe(mapaActual);
+
+/** Límites de la fotografía visible, para que el arrastre no se
+ *  pierda en la zona vacía que rodea a los planos laterales. */
+function limitesDelPlano() {
+  const r = rectActual();
+  return [[r.y0, r.x0], [r.y0 + r.alto, r.x0 + r.ancho]];
+}
+
+/** Normalizado (0 a 1, relativo a su propia fotografía) → lienzo.
+ *  La clave del plano es opcional: por omisión, el que se ve ahora. */
+const aLatLng = (x, y, clave = mapaActual) => {
+  const r = rectDe(clave);
+  return [r.y0 + (1 - y) * r.alto, r.x0 + x * r.ancho];
+};
+
+const aNormalizado = (latlng) => {
+  const r = rectActual();
+  return {
+    x: Math.min(1, Math.max(0, (latlng.lng - r.x0) / r.ancho)),
+    y: Math.min(1, Math.max(0, 1 - (latlng.lat - r.y0) / r.alto))
+  };
+};
+
+/** Clave del plano que se está mostrando. */
+export const mapaEnUso = () => mapaActual;
 
 export function iniciaMapa({ alSeleccionar }) {
   alAbrirTrabajo = alSeleccionar;
@@ -50,12 +80,12 @@ export function iniciaMapa({ alSeleccionar }) {
     wheelPxPerZoomLevel: 140,
     attributionControl: false,
     zoomControl: false,
-    maxBounds: limites,
+    maxBounds: limitesDelPlano(),
     maxBoundsViscosity: 0.9,
     doubleClickZoom: false
   });
 
-  L.imageOverlay(MAPA.imagen, limites, { className: 'plano-base' }).addTo(mapa);
+  ponPlano(mapaActual);
   fijaZoomMinimo();
   encuadraInicial();
 
@@ -83,6 +113,43 @@ export function iniciaMapa({ alSeleccionar }) {
   });
 
   return mapa;
+}
+
+// ------------------------------------------------------------
+//  Cambio de plano
+// ------------------------------------------------------------
+
+/** Dibuja la fotografía de un plano, reemplazando la anterior. */
+function ponPlano(clave) {
+  const r = rectDe(clave);
+  const caja = [[r.y0, r.x0], [r.y0 + r.alto, r.x0 + r.ancho]];
+  if (capaPlano) mapa.removeLayer(capaPlano);
+  capaPlano = L.imageOverlay(MAPAS[clave].imagen, caja, { className: 'plano-base' });
+  capaPlano.addTo(mapa);
+}
+
+/**
+ *  Cambia el plano visible.
+ *
+ *  Sólo se reemplaza la fotografía y se reencuadra: los límites de
+ *  zoom NO se tocan, porque el lienzo es el mismo para los tres y
+ *  moverlos en caliente descolocaría el índice interno del agrupador
+ *  de marcadores. Los marcadores los vuelve a pintar quien llama,
+ *  con los trabajos que correspondan a este plano.
+ *
+ *  Devuelve false si la clave no existe o ya se estaba mostrando.
+ */
+export function cambiaMapa(clave) {
+  if (!MAPAS[clave] || clave === mapaActual) return false;
+  mapaActual = clave;
+  ponPlano(clave);
+  mapa.setMaxBounds(limitesDelPlano());
+  quitaProvisional();
+  // Al cambiar de plano se vuelve a mostrar completo: quien llega a
+  // un sector nuevo necesita verlo entero antes de acercarse.
+  seMovioElUsuario = false;
+  encuadraInicial();
+  return true;
 }
 
 // ------------------------------------------------------------
@@ -226,7 +293,7 @@ export function pintaTrabajos(trabajos) {
   trabajos.forEach((t) => {
     const existente = marcadores.get(t.id);
     if (existente) {
-      existente.setLatLng(aLatLng(t.x, t.y));
+      existente.setLatLng(aLatLng(t.x, t.y, mapaDe(t)));
       const firma = firmaDe(t);
       if (existente._firma !== firma) {
         existente.setIcon(iconoDeTrabajo(t));
@@ -235,7 +302,7 @@ export function pintaTrabajos(trabajos) {
       existente.options.tiposTrabajo = tiposDe(t);
       existente.trabajo = t;
     } else {
-      const m = L.marker(aLatLng(t.x, t.y), {
+      const m = L.marker(aLatLng(t.x, t.y, mapaDe(t)), {
         icon: iconoDeTrabajo(t),
         tiposTrabajo: tiposDe(t),
         riseOnHover: true
@@ -297,11 +364,21 @@ export function enfoca(id) {
   else ir();
 }
 
-/** Zoom que hace caber el plano completo en el espacio disponible. */
-function zoomQueMuestraTodo() {
+/** Zoom al que cabe entero un rectángulo del lienzo. */
+function zoomQueMuestra(ancho, alto) {
   const t = mapa.getSize();
   if (!t.x || !t.y) return null;
-  return Math.min(Math.log2(t.x / MAPA.ancho), Math.log2(t.y / MAPA.alto));
+  return Math.min(Math.log2(t.x / ancho), Math.log2(t.y / alto));
+}
+
+/** Zoom que hace caber el lienzo completo: la referencia fija con la
+ *  que se calcula el zoom mínimo, igual para los tres planos. */
+const zoomQueMuestraElLienzo = () => zoomQueMuestra(LIENZO.ancho, LIENZO.alto);
+
+/** Zoom que hace caber la fotografía que se está mostrando. */
+function zoomQueMuestraTodo() {
+  const r = rectActual();
+  return zoomQueMuestra(r.ancho, r.alto);
 }
 
 /** El zoom mínimo se fija UNA sola vez y no se vuelve a tocar.
@@ -311,9 +388,15 @@ function zoomQueMuestraTodo() {
  *  esas rejillas quedan descolocadas. A partir de ahí, quitar un
  *  marcador lanza un error y el mapa deja de responder a los filtros.
  *  El margen extra permite que el plano siga cabiendo aunque después
- *  se despliegue la hoja inferior y el mapa se achique. */
+ *  se despliegue la hoja inferior y el mapa se achique.
+ *
+ *  Se calcula sobre el LIENZO completo y no sobre la fotografía
+ *  visible: así el valor es el mismo con cualquiera de los tres
+ *  planos y cambiar de sector nunca obliga a moverlo. Los dos
+ *  sectores laterales son más pequeños que el lienzo, de modo que el
+ *  mínimo les queda de sobra. */
 function fijaZoomMinimo() {
-  const base = zoomQueMuestraTodo();
+  const base = zoomQueMuestraElLienzo();
   if (base !== null) mapa.setMinZoom(Math.floor(base) - 1);
 }
 
@@ -325,7 +408,8 @@ function encuadraInicial() {
   const verTodo = zoomQueMuestraTodo();
   if (verTodo === null) return;
   const z = Math.max(verTodo, mapa.getMinZoom());
-  mapa.setView([MAPA.alto / 2, MAPA.ancho / 2], z, { animate: false });
+  const r = rectActual();
+  mapa.setView([r.y0 + r.alto / 2, r.x0 + r.ancho / 2], z, { animate: false });
 }
 
 /** Recalcula el tamaño del mapa cuando el espacio disponible cambia,

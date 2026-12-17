@@ -274,6 +274,17 @@ body.admin .fila-cierre:not([hidden]) { display: flex !important; }
    ------------------------------------------------------------ */
 .escenario { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
 
+/* Marco de referencia de todo lo que flota sobre el plano. Ocupa
+   exactamente el hueco de la fotografía, de modo que las flechas de
+   los costados quedan junto a la imagen y no junto al panel. */
+.zona-mapa {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+}
+
 #mapa {
   flex: 1 1 auto;
   min-width: 0;
@@ -480,6 +491,100 @@ body.admin .fila-cierre:not([hidden]) { display: flex !important; }
 .lista-fin .tarjeta:hover { opacity: 1; }
 
 /* Botón para volver al encuadre completo */
+/* ------------------------------------------------------------
+   Saltos entre los tres planos
+
+   Un círculo con una flecha a cada costado, con el nombre del sector
+   al que llevan. Se ocultan solos cuando por ese lado no hay nada:
+   desde el sector izquierdo sólo se puede ir hacia la derecha.
+   ------------------------------------------------------------ */
+.salto-mapa {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 620;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texto);
+  cursor: pointer;
+}
+.salto-mapa[hidden] { display: none; }
+/* El rótulo es más ancho que el círculo: se alinea con el costado
+   que le corresponde para que no se salga de la pantalla. */
+.salto-mapa.izquierda { left: 12px; align-items: flex-start; }
+.salto-mapa.derecha { right: 12px; align-items: flex-end; }
+
+.salto-circulo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid var(--linea);
+  background: rgba(17, 29, 40, .94);
+  backdrop-filter: blur(4px);
+  box-shadow: var(--sombra);
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.salto-circulo svg { width: 22px; height: 22px; }
+
+.salto-nombre {
+  max-width: 150px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(17, 29, 40, .94);
+  border: 1px solid var(--linea);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.salto-mapa:hover .salto-circulo,
+.salto-mapa:focus-visible .salto-circulo {
+  background: var(--cobre);
+  border-color: var(--cobre);
+  color: #fff;
+}
+.salto-mapa.izquierda:hover .salto-circulo { transform: translateX(-2px); }
+.salto-mapa.derecha:hover .salto-circulo { transform: translateX(2px); }
+.salto-mapa:focus-visible { outline: none; }
+.salto-mapa:focus-visible .salto-nombre { border-color: var(--cobre); }
+
+body.vista-sala .salto-mapa { display: none; }
+
+/* Sector que se está mostrando */
+.sello-mapa {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 610;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(17, 29, 40, .94);
+  backdrop-filter: blur(4px);
+  border: 1px solid var(--linea);
+  box-shadow: var(--sombra);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+/* El aviso de "toca en el plano" ocupa ese mismo sitio */
+body.eligiendo-punto .sello-mapa,
+body.vista-sala .sello-mapa { display: none; }
+
 .reencuadrar {
   position: absolute;
   left: 12px;
@@ -667,6 +772,39 @@ body.vista-sala .reencuadrar { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Sector del plano en el que está marcado el punto. El listado es
+   uno solo para los tres planos, así que cada tarjeta dice a cuál
+   pertenece; al tocarla, el mapa salta a ese sector. */
+.tarjeta-sector {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin-top: 4px;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--linea);
+  background: var(--relieve);
+  color: var(--tenue);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.tarjeta-sector::before {
+  content: '';
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .7;
+}
+/* El sector que no es el que se está viendo se destaca, porque al
+   tocarlo el mapa va a cambiar de plano. */
+.tarjeta-sector.otro {
+  border-color: rgba(194, 112, 60, .5);
+  color: var(--cobre);
 }
 .tarjeta-pie {
   display: flex;
@@ -1028,6 +1166,8 @@ input[type="file"] { display: none; }
 .dato-valor { font-size: 15px; }
 .dato-valor.grande { font-size: 22px; font-family: var(--condensada); font-weight: 600; }
 .dato-valor.urgente { color: var(--alerta); }
+/* Sector del plano en el que está marcado el punto */
+.dato-nota { margin-top: 3px; font-size: 12px; color: var(--tenue); }
 
 .bloque-permiso { margin-top: 14px; }
 /* Teléfono del supervisor: en el celular basta tocarlo para llamar */
@@ -1307,7 +1447,22 @@ body.vista-sala .sala { display: block; }
 
   /* El mapa ocupa todo el espacio que deja la hoja inferior. Al
      desplegarla el mapa se encoge y se vuelve a encuadrar solo. */
+  .zona-mapa { flex: 1 1 auto; min-height: 0; }
   #mapa { flex: 1 1 auto; min-height: 0; }
+
+  /* En pantalla estrecha las flechas se achican y el nombre del
+     sector pasa a ser una línea breve, para no tapar el plano. */
+  .salto-mapa { gap: 5px; }
+  .salto-mapa.izquierda { left: 8px; }
+  .salto-mapa.derecha { right: 8px; }
+  .salto-circulo { width: 40px; height: 40px; }
+  .salto-circulo svg { width: 19px; height: 19px; }
+  .salto-nombre { max-width: 118px; font-size: 10.5px; padding: 2px 7px; }
+
+  /* En pantalla estrecha el filtro de empresas ocupa todo el ancho
+     de arriba, así que el sello del sector baja a la línea siguiente
+     en lugar de montarse encima. */
+  .sello-mapa { top: 54px; font-size: 11.5px; padding: 4px 10px; }
 
   /* La hoja inferior vive en el flujo normal: plegada mide lo que
      miden su encabezado y sus filtros, y desplegada crece hasta

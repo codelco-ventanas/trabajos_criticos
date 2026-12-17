@@ -7,6 +7,7 @@ import * as datos from './datos.js';
 import * as mapa from './mapa.js';
 import { pdfHistorial, pdfDeclaracion } from './pdf.js';
 import { EMPRESAS, OTRA_EMPRESA } from './empresas.js';
+import { MAPAS, ORDEN_MAPAS, MAPA_INICIAL, mapaDe, nombreMapaDe, vecino } from './mapas.js';
 import {
   desdeCampos, validaVentana, limiteTermino, estadoDe,
   fechaHoraLarga, horaRelativa, soloHora, soloFecha, tiempoRestante, camposAhora, partesChile,
@@ -18,7 +19,7 @@ import {
 // versión está realmente publicada en GitHub. Vive aquí y no en
 // config.js para que actualizarla nunca ponga en riesgo las
 // credenciales de la base de datos.
-const VERSION = '2.5';
+const VERSION = '2.7';
 
 const ORDEN_TIPOS = ['caliente', 'altura', 'confinado'];
 
@@ -62,6 +63,7 @@ const estado = {
   empresa: '',             // '' = todas las empresas
   radio: '',               // '' | si | no  (prueba de comunicación)
   admin: false,
+  plano: MAPA_INICIAL,     // cuál de los tres planos se está viendo
   editando: null,          // id del trabajo en edición
   punto: null,             // { x, y } elegido en el plano
   permisos: {},            // { caliente: File, altura: File, … }
@@ -133,6 +135,10 @@ async function inicia() {
 
   mapa.iniciaMapa({ alSeleccionar: abreFicha });
   conectaEventos();
+  // Las flechas y el rótulo del sector se dibujan ya, antes de que
+  // lleguen los datos, para que la navegación entre planos funcione
+  // desde el primer momento.
+  pintaSaltos();
 
   try {
     const lista = await datos.cargaTrabajos(HORAS_FINALIZADOS);
@@ -196,17 +202,73 @@ function marcaConexion(s) {
 }
 
 // ============================================================
+//  Los tres planos
+// ============================================================
+
+/**
+ *  Deja los botones de salto acordes al plano que se está viendo:
+ *  cada uno muestra el nombre del sector al que lleva, y el que no
+ *  lleva a ninguna parte se esconde. Desde la vista central hay
+ *  salida por los dos costados; desde un sector lateral, sólo de
+ *  vuelta al centro.
+ */
+function pintaSaltos() {
+  [['izquierda', '#saltoIzq', '#saltoIzqNombre'],
+   ['derecha',   '#saltoDer', '#saltoDerNombre']].forEach(([lado, bot, rot]) => {
+    const destino = vecino(estado.plano, lado);
+    const boton = $(bot);
+    if (!boton) return;
+    boton.hidden = !destino;
+    if (!destino) { delete boton.dataset.destino; return; }
+    if (destino) {
+      boton.dataset.destino = destino;
+      boton.title = `Ir a ${MAPAS[destino].nombre}`;
+      boton.setAttribute('aria-label', `Ir a ${MAPAS[destino].nombre}`);
+      $(rot).textContent = MAPAS[destino].nombre;
+    }
+  });
+  const sello = $('#selloMapa');
+  if (sello) sello.textContent = MAPAS[estado.plano].nombre;
+}
+
+/**
+ *  Cambia de plano y redibuja.
+ *
+ *  Se conserva lo que el usuario estuviera haciendo: si está
+ *  eligiendo el punto de un trabajo nuevo puede cruzar de sector sin
+ *  perder el formulario, y marcar en el plano que corresponda.
+ */
+function vaAlPlano(clave) {
+  if (!MAPAS[clave] || clave === estado.plano) return;
+  estado.plano = clave;
+  mapa.cambiaMapa(clave);
+  // Las coordenadas son relativas a una fotografía concreta, así que
+  // un punto marcado en el plano anterior deja de significar nada
+  // aquí. Se descarta para que nadie guarde un trabajo señalando sin
+  // querer un lugar del sector equivocado.
+  if (estado.punto) {
+    estado.punto = null;
+    marcaUbicacion(null);
+  }
+  dibujaTodo();
+}
+
+// ============================================================
 //  Pintado
 // ============================================================
 function dibujaTodo() {
   const activos = visiblesEnMapa();
   // Los filtros afectan también al mapa: se ven sólo los marcadores
   // del tipo y la empresa elegidos.
+  // El mapa muestra sólo los puntos del plano que se está viendo; el
+  // listado, en cambio, los muestra todos, sea cual sea su sector.
   const enElMapa = activos
     .filter(deLaEmpresa)
     .filter(t => pasaRadio(t, estado.radio))
-    .filter(t => esDelTipo(t, estado.filtro));
+    .filter(t => esDelTipo(t, estado.filtro))
+    .filter(t => mapaDe(t) === estado.plano);
   mapa.pintaTrabajos(enElMapa);
+  pintaSaltos();
   pintaLista();
   pintaListaFinalizados();
   actualizaEmpresas();
@@ -268,6 +330,7 @@ function pintaLista() {
 }
 
 function tarjeta(t) {
+  const sector = mapaDe(t);
   const tipos = tiposDe(t);
   const tipo = TIPOS[tipos[0]];
   const est = estadoDe(t);
@@ -292,6 +355,8 @@ function tarjeta(t) {
       <span class="tarjeta-empresa">${escapa(t.empresa)}</span>
     </div>
     <div class="tarjeta-lugar">${escapa(t.area)} · ${escapa(t.equipo)}</div>
+    <div><span class="tarjeta-sector ${sector === estado.plano ? '' : 'otro'}"
+      >${escapa(MAPAS[sector].nombre)}</span></div>
     ${t.comunicacion_ok ? `<div style="margin-top:3px">${selloRadio(t)}</div>` : ''}
     <div class="tarjeta-pie">
       <span class="personas">${t.n_trabajadores} ${t.n_trabajadores === 1 ? 'persona' : 'personas'}</span>
@@ -303,7 +368,12 @@ function tarjeta(t) {
           : 'hasta ' + soloHora(t.termino) + (restante ? ` · ${restante}` : '')}</time>
     </div>`;
   b.addEventListener('click', () => {
-    if (estadoDe(t) === 'ACTIVO') mapa.enfoca(t.id);
+    // Si el punto está en otro plano, primero se cambia de sector:
+    // de lo contrario no habría marcador que enfocar.
+    if (estadoDe(t) === 'ACTIVO') {
+      if (sector !== estado.plano) vaAlPlano(sector);
+      mapa.enfoca(t.id);
+    }
     abreFicha(t.id);
   });
   return b;
@@ -380,7 +450,8 @@ function pintaSala(activos) {
       <td>${tiposDe(t).map(x =>
         `<span class="marca-tipo" style="--tono:${TIPOS[x].color}"></span>${TIPOS[x].corto}`)
         .join('<br>')}</td>
-      <td>${escapa(t.area)}<br><span style="color:var(--tenue)">${escapa(t.equipo)}</span></td>
+      <td>${escapa(t.area)}<br><span style="color:var(--tenue)">${escapa(t.equipo)}</span>
+          <br><span style="color:var(--tenue);font-size:11.5px">${escapa(nombreMapaDe(t))}</span></td>
       <td>${escapa(t.empresa)}</td>
       <td>${t.comunicacion_ok
         ? `<span class="sello-radio">Sí · ${soloHora(t.comunicacion_en)}</span>`
@@ -466,6 +537,7 @@ function abreFicha(id) {
       <div class="dato ancho">
         <div class="dato-clave">Dónde</div>
         <div class="dato-valor">${escapa(t.area)} · ${escapa(t.equipo)}</div>
+        <div class="dato-nota">Punto marcado en: ${escapa(nombreMapaDe(t))}</div>
       </div>
       <div class="dato ancho">
         <div class="dato-clave">Actividad</div>
@@ -818,6 +890,10 @@ function abreFormularioNuevo() {
 }
 
 function abreFormularioEdicion(t) {
+  // El punto está marcado sobre una fotografía concreta: hay que
+  // mostrar ese plano antes de fijar las coordenadas, porque cambiar
+  // de sector descarta el punto pendiente.
+  vaAlPlano(mapaDe(t));
   estado.editando = t.id;
   estado.punto = { x: t.x, y: t.y };
   // (los permisos se manejan por tipo, ver estado.permisos)
@@ -1083,9 +1159,11 @@ function marcaAdjuntoLugar2(archivo) {
 function pideUbicacion() {
   $('#veloForm').classList.remove('abierto');
   $('#guia').classList.add('visible');
+  document.body.classList.add('eligiendo-punto');
   mapa.activaSeleccion((punto) => {
     estado.punto = punto;
     $('#guia').classList.remove('visible');
+    document.body.classList.remove('eligiendo-punto');
     mapa.cancelaSeleccion();
     mapa.muestraProvisionalEn(punto.x, punto.y);
     $('#veloForm').classList.add('abierto');
@@ -1186,7 +1264,8 @@ async function guarda() {
       inicio: inicio.toISOString(),
       termino: termino.toISOString(),
       x: estado.punto.x,
-      y: estado.punto.y
+      y: estado.punto.y,
+      mapa: estado.plano
     };
 
     if (lugar)  { comun.lugar_path  = lugar.ruta;  comun.lugar_tipo  = lugar.tipo; }
@@ -1372,11 +1451,12 @@ function filtrosLegibles() {
 
 function exportaCSV() {
   if (!historialActual.length) return avisa('Primero haz una búsqueda.', 'info');
-  const cab = ['Tipo', 'Empresa', 'Area', 'Equipo', 'Descripcion', 'Trabajadores',
-               'Supervisor', 'Telefono supervisor', 'Observaciones',
+  const cab = ['Tipo', 'Empresa', 'Area', 'Equipo', 'Sector del plano', 'Descripcion',
+               'Trabajadores', 'Supervisor', 'Telefono supervisor', 'Observaciones',
                'Inicio', 'Termino real', 'Estado', 'Registrado por', 'Creado en'];
   const filas = historialActual.map(t => [
-    nombreTipos(t, true), t.empresa, t.area, t.equipo, t.descripcion, t.n_trabajadores,
+    nombreTipos(t, true), t.empresa, t.area, t.equipo, nombreMapaDe(t),
+    t.descripcion, t.n_trabajadores,
     t.supervisor, t.supervisor_telefono || '', t.observaciones || '',
     fechaHoraLarga(t.inicio), fechaHoraLarga(terminoReal(t)),
     estadoDe(t), t.registrado_por, fechaHoraLarga(t.creado_en)
@@ -1446,9 +1526,17 @@ function conectaEventos() {
   $('#btnMarcar').addEventListener('click', pideUbicacion);
   $('#btnCancelarPunto').addEventListener('click', () => {
     $('#guia').classList.remove('visible');
+    document.body.classList.remove('eligiendo-punto');
     mapa.cancelaSeleccion();
     if (estado.punto) mapa.muestraProvisionalEn(estado.punto.x, estado.punto.y);
     $('#veloForm').classList.add('abierto');
+  });
+
+  // Flechas de los costados: llevan al sector de al lado.
+  $$('.salto-mapa').forEach(boton => {
+    boton.addEventListener('click', () => {
+      if (boton.dataset.destino) vaAlPlano(boton.dataset.destino);
+    });
   });
 
   $('#empresa').addEventListener('change', () => {

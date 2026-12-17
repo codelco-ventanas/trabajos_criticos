@@ -10,6 +10,7 @@
 // ============================================================
 
 import { TIPOS, MARCA } from './config.js';
+import { nombreMapaDe, cortoMapaDe } from './mapas.js';
 import { partesChile, soloHora, soloFecha } from './vigencia.js';
 
 const dd = (n) => String(n).padStart(2, '0');
@@ -250,7 +251,8 @@ export async function pdfDeclaracion(t) {
         ? `Realizada el ${soloFecha(t.comunicacion_en)} a las ${soloHora(t.comunicacion_en)}`
         : 'Sin registrar al momento de emisión de este registro'],
       ['Registrado por', t.registrado_por || 'No identificado'],
-      ['Ubicación en el plano', `X ${(t.x * 100).toFixed(1)} %   ·   Y ${(t.y * 100).toFixed(1)} %`],
+      ['Ubicación en el plano',
+        `${nombreMapaDe(t)}   ·   X ${(t.x * 100).toFixed(1)} %   ·   Y ${(t.y * 100).toFixed(1)} %`],
       ['Permisos adjuntos', tipos.map(x => TIPOS[x]?.permiso || x).join('\n')],
       ['Fotografías del lugar', (() => {
         const n = [t.lugar_path, t.lugar2_path].filter(Boolean).length;
@@ -339,14 +341,14 @@ export async function pdfHistorial(trabajos, filtros = []) {
   doc.autoTable({
     startY: y,
     head: [['Fecha', 'Inicio', 'Término', 'Tipo', 'Empresa',
-            'Área / equipo', 'Actividad', 'Pers.', 'Radio', 'Hora radio', 'Supervisor']],
+            'Área / equipo / sector', 'Actividad', 'Pers.', 'Radio', 'Hora radio', 'Supervisor']],
     body: trabajos.map(t => ([
       soloFecha(t.inicio),
       soloHora(t.inicio),
       soloHora(terminoReal(t)),
       tiposDe(t).map(x => TIPOS[x]?.corto || x).join('\n'),
       t.empresa || '',
-      `${t.area || ''}\n${t.equipo || ''}`,
+      `${t.area || ''}\n${t.equipo || ''}\n${cortoMapaDe(t)}`,
       t.descripcion || '',
       String(t.n_trabajadores ?? ''),
       t.comunicacion_ok ? 'Sí' : 'No',

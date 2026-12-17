@@ -91,10 +91,14 @@ Si en una instalación anterior quedaron los tres trabajos de demostración, eje
 ## 2. Cómo se usa
 
 **Cualquier persona con la URL puede:** ver el mapa, ver la lista de trabajos activos,
-abrir la ficha de un trabajo, ver el permiso y **registrar** un trabajo nuevo.
+abrir la ficha de un trabajo, ver el permiso, consultar **Información de relevancia** y
+**registrar** un trabajo nuevo.
 
-**Con la clave de administrador** (`codelcoventanas`, botón *Admin*) además se puede:
-editar un trabajo, extender su plazo, finalizarlo antes de tiempo y eliminarlo.
+**Con la clave de administrador** (`codelcoventanas`, botón *Admin*, en color turquesa)
+se habilitan además las vistas **Sala** e **Historial**, y se puede editar un trabajo,
+extender su plazo, finalizarlo antes de tiempo y eliminarlo. Mientras el modo está
+activo el botón dice *Modo Admin*; al volver a pulsarlo se sale y las vistas
+reservadas desaparecen.
 
 ### Registrar un trabajo
 
@@ -110,7 +114,18 @@ El formulario propone automáticamente la hora de término máxima según el tur
 |---|---|
 | **Mapa** (inicio) | Operación diaria: dónde hay trabajos y registro de nuevos. |
 | **Sala** | Pantalla de la Unidad de Emergencia: cifras grandes, personas expuestas y tabla ordenada por hora de término. |
-| **Historial** | Consulta con filtros y exportación a PDF o Excel. |
+| **Historial** | Consulta con filtros y exportación a PDF o Excel. Requiere clave. |
+
+El panel lateral tiene dos secciones: los trabajos activos y programados, y más abajo
+**Trabajos críticos finalizados**, plegable, con los mismos cuatro filtros. Ahí aparecen
+los trabajos durante las 12 horas siguientes a su término, o al cierre anticipado si un
+administrador los finalizó antes. Pasado ese plazo desaparecen del panel, pero siguen
+en el historial. El plazo se cambia con `HORAS_FINALIZADOS` en `js/config.js`. Sobre el plano hay además un filtro por empresa que se aplica
+a la vez al mapa y a ambas listas.
+
+**Sala** e **Historial** sólo aparecen en modo administrador. **Información de
+relevancia** está siempre disponible: recoge el aviso a la Unidad de Emergencia, la
+prueba de radio por Canal 7 y el uso del Canal 10 para emergencias.
 
 Al guardar un trabajo, el propio formulario ofrece un botón **Respaldo PDF** con el
 comprobante de la declaración. No requiere clave.
@@ -141,6 +156,46 @@ independientemente de la resolución de la imagen. Esto tiene una consecuencia p
 importante: **puedes reemplazar la fotografía por una de mayor calidad sin mover ni un
 solo marcador**, siempre que conserves el mismo encuadre.
 
+### Los tres planos
+
+La división no cabe en una sola fotografía. Hay tres, que se recorren con las flechas
+circulares de los costados del mapa:
+
+| Clave | Rótulo | Imagen |
+|---|---|---|
+| `izquierda` | Sector norte | `assets/mapa-izquierda.jpg` |
+| `centro` | Vista central | `assets/mapa-ventanas.jpg` |
+| `derecha` | Sector sur | `assets/mapa-derecha.jpg` |
+
+La clave dice de qué costado de la pantalla está el plano, no el punto cardinal: el
+sector norte se guarda como `izquierda` y el sur como `derecha`. Las claves son las que
+acepta la restricción `trabajos_mapa_valido`, así que renombrar un sector no las toca.
+
+Cada trabajo guarda en la columna `mapa` el plano sobre el que se marcó su punto. Los
+registros anteriores a esta versión quedaron todos en `centro`, que es donde se marcaron.
+
+**El listado lateral es uno solo para los tres planos**: muestra siempre todos los
+trabajos, con un distintivo que dice a qué sector pertenece cada uno. Al tocar una
+tarjeta de otro sector, el mapa salta a ese plano y enfoca el punto. El mapa, en cambio,
+dibuja únicamente los marcadores del plano que se está viendo.
+
+Los tres comparten un mismo lienzo de 4032×2268 unidades y cada fotografía se dibuja
+centrada dentro de él conservando su proporción. **Esto no es decorativo**: el agrupador
+de marcadores construye un índice por nivel de zoom, y los límites de zoom no se pueden
+cambiar en caliente sin descolocarlo —el síntoma es un mapa que se queda vacío—. Con un
+lienzo común, esos límites se fijan una sola vez al arrancar y ya no se tocan nunca, por
+mucho que se cambie de sector.
+
+**Para renombrar un sector** basta cambiar `nombre` y `corto` en `js/mapas.js`, sin
+tocar su clave ni la base de datos.
+**Para reemplazar una fotografía**, deja la nueva en `assets/` y actualiza en ese mismo
+archivo su `imagen`, `ancho` y `alto` en píxeles. Como las coordenadas son relativas a
+cada foto, los puntos ya marcados no se mueven mientras se conserve el encuadre.
+
+**Para agregar un cuarto plano** hay que añadirlo a `MAPAS` y a `ORDEN_MAPAS` en
+`js/mapas.js`, y ampliar la restricción `trabajos_mapa_valido` de la base de datos para
+que acepte la nueva clave.
+
 ### Base de datos: Supabase
 
 | Alternativa | Evaluación |
@@ -163,7 +218,8 @@ la clave de administrador del código público, ese es el camino.
 - **Frontend:** HTML, CSS y JavaScript nativo con módulos ES. Sin React, sin Vue, sin
   Vite, sin `npm install`. Un archivo se edita y ya está desplegado. En diez años este
   código seguirá funcionando sin actualizar dependencias.
-- **Tipografía:** Barlow y Barlow Semi Condensed, desde Google Fonts.
+- **Tipografía:** Montserrat, desde Google Fonts para la pantalla y desde
+  `assets/fuentes/` para incrustarla en los PDF.
 - **Mapa:** Leaflet 1.9.4 + Leaflet.markercluster 1.5.3, desde CDN.
 - **Backend:** Supabase (Postgres 15, Realtime, Storage).
 
@@ -295,7 +351,7 @@ y conviene saber cuáles son los que realmente podrías tocar.
 Sin purga, 50 trabajos diarios con fotos de 2 MB consumirían 100 MB al día y agotarían
 el gigabyte gratuito en unos diez días. Ese era el punto débil del proyecto.
 
-Con la purga activada (ver sección 7) el espacio **deja de crecer**: en cualquier
+Con la purga activada (ver sección 11) el espacio **deja de crecer**: en cualquier
 momento sólo están guardados los permisos de los trabajos vigentes. Con 50 trabajos
 simultáneos de 2 MB, eso son unos 100 MB, un décimo del límite gratuito.
 
@@ -342,7 +398,190 @@ error hasta que alguien lo reactive.
 
 ---
 
-## 7. Los permisos se borran solos
+## 7. Actividades con varios tipos de trabajo
+
+Una misma actividad puede reunir más de un trabajo crítico a la vez: una soldadura sobre
+un andamio es trabajo en caliente **y** en altura. El formulario permite marcar todos los
+que correspondan, y **cada tipo exige su propio permiso**, con su rótulo: «Agregue el
+permiso de trabajo en caliente», «Agregue el permiso de trabajo en espacio confinado».
+
+Cómo se ve una actividad combinada:
+
+- **En el mapa**, el marcador crece un poco y se divide en bandas verticales de color, una
+  por tipo, con el icono de cada uno sobre su propia banda. Así se ve de inmediato qué
+  riesgos hay en ese punto.
+- **En el panel**, la tarjeta muestra los dos rótulos y su franja lateral reparte los
+  colores.
+- **En los filtros**, la actividad aparece bajo todos sus tipos. Una de caliente y altura
+  suma en ambos filtros, pero cuenta una sola vez en «Todos»: es un trabajo con dos
+  riesgos, no dos trabajos.
+- **En la ficha**, un botón por permiso: «Ver permiso de trabajo en caliente», etc.
+- **En los PDF**, las franjas y los tipos aparecen igualmente separados.
+
+La regla del servidor no deja registrar una actividad si falta el permiso de alguno de
+los tipos declarados.
+
+---
+
+## 8. Prueba de comunicación radial
+
+Cada actividad lleva un registro de si realizó la prueba de comunicación por Canal 7.
+
+**Sólo el modo administrador puede marcarla.** En la ficha del trabajo aparece un
+interruptor Sí/No; el resto de los usuarios ve el dato pero no el interruptor.
+
+Cuando se marca Sí, queda **Prueba de comunicación OK** con la hora, en verde, visible en
+la tarjeta del panel, en la ficha, en la vista Sala y en los PDF. La hora la pone el
+**reloj del servidor**, no el del navegador, para que el dato sea confiable aunque el
+equipo que la marca tenga mal la hora. Al retirarla se limpian hora y responsable: no
+queda constancia de algo que se deshizo.
+
+El cambio queda en la auditoría con su resultado, no sólo como «modificó»: la
+trazabilidad muestra *Modificó — Administrador · Prueba de comunicación SÍ* o *NO*, que
+es el dato que interesa al revisarla después.
+
+En el panel lateral hay un filtro **Todas / Sí / No** que se aplica al mapa y a ambas
+listas, para ver de un vistazo qué trabajos aún no han probado la radio. La vista Sala
+tiene su propio juego de filtros: tipo, área o equipo, empresa y comunicación radial.
+
+---
+
+## 9. Lista de empresas contratistas
+
+El formulario ofrece las empresas en un desplegable, no como texto libre. Así la misma
+empresa no queda escrita de varias formas ("FYL", "fyl", "F y L"), que es lo que divide
+las búsquedas del historial entre variantes del mismo nombre.
+
+Al final de la lista hay **OTRA EMPRESA**: al elegirla aparece un campo para escribir el
+nombre a mano, para los casos que la lista todavía no cubre.
+
+### Editar la lista
+
+Está en `js/empresas.js`, un archivo aparte de `config.js` para que actualizarla no
+obligue a volver a pegar las credenciales de la base de datos. Se agrega o quita una
+línea respetando el formato, y el orden del archivo es el orden en que se muestran.
+
+Escribe el nombre tal como quieres que quede guardado: así se escribirá en todos los
+registros.
+
+### Unificar nombres antiguos
+
+Si en el historial ya hay registros con el mismo nombre escrito de varias formas,
+`sql/unificar-empresas.sql` los deja todos bajo el nombre oficial. Reconoce cada empresa
+por una palabra distintiva, sin importar mayúsculas, tildes, puntos ni sufijos ("Fénix",
+"FENIX ING." y "fenix" quedan todos como FENIX INGENIERIA Y SERVICIOS).
+
+El script muestra primero un informe con lo que cambiaría y lo que no reconoce, y luego
+aplica los cambios. Los nombres que no reconoce quedan intactos: si alguno sí corresponde
+a una empresa oficial, se agrega a la tabla de equivalencias del propio archivo y se
+vuelve a ejecutar. Ejecutarlo dos veces no causa daño.
+
+La corrección no ensucia la trazabilidad: es mantención, no una edición hecha por una
+persona, así que el script elimina las anotaciones que genera. La tabla de auditoría
+conserva el nombre tal como se escribió en su momento.
+
+---
+
+## 10. Información para los equipos de emergencia
+
+Además de la ubicación, el formulario recoge tres datos pensados para quien tenga que
+llegar al lugar:
+
+- **Teléfono de contacto del supervisor**, obligatorio. En la ficha y en la vista Sala
+  aparece como enlace: en el celular basta tocarlo para llamar.
+- **Observaciones**, opcional, hasta 600 caracteres: accesos, restricciones, condiciones
+  especiales del lugar. En la ficha se destacan en ámbar, justo bajo la actividad.
+- **Hasta dos fotografías del lugar**, opcionales. Si se registró el trabajo con una sola,
+  cualquiera puede agregar la segunda desde la ficha, sin clave.
+
+Los tres quedan en el respaldo PDF de la declaración, y el teléfono también en el PDF y
+el CSV del historial.
+
+Ten presente que, como la aplicación no tiene inicio de sesión, el teléfono del
+supervisor es visible para cualquiera que tenga la URL, igual que el resto de los datos.
+
+---
+
+## 11. Fotografías y compresión automática
+
+Cada trabajo lleva:
+
+- **Un permiso por cada tipo de trabajo declarado**, obligatorio para registrar. Acepta
+  JPG, PNG o PDF.
+- **Fotografía del lugar específico**, opcional. Se puede adjuntar al registrar o
+  agregar después desde la ficha del trabajo.
+
+La foto del lugar es la **única modificación que puede hacer alguien sin la clave de
+administrador**: cualquiera puede abrir un trabajo activo y sumarle la foto. El resto de
+los campos siguen reservados. Como no hay sesión, esa restricción vive en la interfaz,
+igual que el modo administrador.
+
+### La compresión la hace la aplicación
+
+Las imágenes se reducen **en el propio teléfono, antes de subirlas**, sin que el usuario
+haga nada: se llevan a un máximo de 1600 píxeles por lado y se reexportan como JPG. Una
+foto de celular de 2,4 MB queda en unos 340 KB, una reducción cercana al 87 %, y el
+proceso tarda menos de dos décimas de segundo.
+
+Esto no es sólo ahorro de espacio: la subida se vuelve mucho más rápida con la señal
+irregular que suele haber en planta.
+
+Dos advertencias reales:
+
+- **Los PDF se suben tal cual.** No hay forma segura de comprimirlos en el navegador sin
+  arriesgar que queden ilegibles.
+- Si algún permiso escrito a mano quedara justo de nitidez, se puede subir el límite a
+  2000 píxeles cambiando `LADO_MAX` en `js/datos.js`. El peso seguiría siendo razonable.
+
+### Capacidad con 40 trabajos diarios
+
+Como los archivos se borran al terminar cada actividad, lo que ocupa espacio es lo
+vigente, no el acumulado. Con 40 trabajos simultáneos y dos o tres imágenes cada uno
+(un permiso por tipo, más la foto del lugar) son unos 120 archivos activos: alrededor de
+**40 MB de los 1000 disponibles**. La transferencia mensual queda
+en torno a 600 MB de los 5 GB del plan gratuito. Sin la compresión, ese mismo uso
+superaría el límite de transferencia.
+
+---
+
+## 12. Hora estimada y hora real de término
+
+La empresa declara una hora de término al registrar. Si un administrador finaliza la
+actividad antes de ese plazo, el trabajo terminó realmente en ese momento, y es esa hora
+la que corresponde dejar registrada.
+
+Por eso:
+
+- **La ficha** muestra la hora declarada como «Hora de término estimada», y en un trabajo
+  ya terminado el bloque grande dice «Finalizado a las» con la hora real.
+- **El panel, el historial y los PDF** muestran siempre la hora real de término.
+- El PDF de respaldo de la declaración conserva la estimada, porque es lo que se declaró,
+  y agrega la hora real sólo cuando la actividad se cerró antes.
+
+En un trabajo ya finalizado desaparecen del modo administrador los botones «Finalizar
+ahora», «Editar» y «Eliminar», y también el interruptor de la prueba de comunicación: su
+registro es el respaldo de lo que ocurrió y no debe tocarse después.
+
+En la ficha, la hora del cierre aparece como **Hora de aviso de término**, que es lo que
+representa: el momento en que la empresa informó que la actividad había terminado.
+
+### No se puede declarar un trabajo con hora ya pasada
+
+Un trabajo crítico se declara antes de ejecutarlo. La aplicación rechaza una hora de
+inicio anterior a la actual, y para eso **usa el reloj del servidor, no el del equipo**:
+si dependiera del computador o del celular, bastaría con atrasar el reloj para declarar
+en forma retroactiva una actividad que ya estaba en ejecución.
+
+Se admite un margen de 5 minutos hacia atrás, para que no se rechace un formulario que
+tomó unos minutos en completarse. Ese margen no alcanza para encubrir una actividad ya
+comenzada. Se cambia con `MARGEN_ATRASO_MIN` en `js/vigencia.js`; en cero, la hora debe
+ser estrictamente futura.
+
+Al editar no se aplica esta regla: lo normal es que la actividad ya haya comenzado.
+
+---
+
+## 13. Los permisos se borran solos
 
 El sistema es una herramienta **en vivo**: el permiso de trabajo sirve mientras la
 actividad está en ejecución. Una vez que termina, el archivo se elimina del
@@ -393,7 +632,7 @@ cosas que pueden salir mal.
 
 ---
 
-## 8. Documentos PDF
+## 14. Documentos PDF
 
 Se generan dos documentos, ambos dentro del navegador (no consumen nada del plan de
 Supabase y funcionan igual en el celular). Los dos llevan el encabezado institucional:
@@ -417,7 +656,7 @@ columna de fecha. El CSV abre directamente en Excel con los acentos correctos.
 
 ---
 
-## 9. Iconos y logo
+## 15. Iconos y logo
 
 Los tres iconos de tipo de trabajo están en `assets/iconos/` como siluetas blancas con
 transparencia. La aplicación los usa como máscara CSS, lo que permite teñirlos del color
@@ -440,7 +679,7 @@ la barra oscura.
 
 ---
 
-## 10. Cambiar la imagen del plano
+## 16. Cambiar la imagen del plano
 
 1. Deja la imagen nueva en `assets/` (por ejemplo `mapa-ventanas-2027.jpg`).
 2. Edita `js/config.js`:
@@ -479,18 +718,20 @@ división, cambiarlo es la mejora individual más grande que le puedes hacer a e
 
 ---
 
-## 11. Estructura del proyecto
+## 17. Estructura del proyecto
 
 ```
 ├── index.html              Estructura de la interfaz
 ├── assets/
 │   ├── mapa-ventanas.jpg   Fotografía aérea (4032 × 2268)
 │   ├── logo-codelco-ssb.png  ← deja aquí el logo con este nombre
-│   └── iconos/             Iconos de los tres tipos de trabajo
+│   ├── iconos/             Iconos de los tres tipos de trabajo
+│   └── fuentes/            Montserrat, para incrustarla en los PDF
 ├── css/
 │   └── estilos.css         Todos los estilos
 ├── js/
 │   ├── config.js           ← el único archivo que necesitas editar
+│   ├── empresas.js         Lista de empresas del formulario
 │   ├── vigencia.js         Reglas de turno, husos horarios y estados
 │   ├── datos.js            Supabase: consultas, tiempo real y archivos
 │   ├── mapa.js             Leaflet y marcadores
@@ -500,12 +741,17 @@ división, cambiarlo es la mejora individual más grande que le puedes hacer a e
     ├── schema.sql          Base de datos completa (instalación nueva)
     ├── limpiar-datos-ejemplo.sql  Borra los registros de demostración
     ├── migracion-purga.sql Sólo si ya tenías la versión anterior instalada
+    ├── migracion-foto-lugar.sql  Agrega la fotografía del lugar
+    ├── migracion-multitipo.sql   Varios tipos de trabajo por actividad
+    ├── migracion-comunicacion.sql  Prueba de comunicación radial
+    ├── migracion-observaciones.sql Observaciones, teléfono y segunda foto
+    ├── unificar-empresas.sql     Unifica los nombres de empresa del historial
     └── purga-servidor.sql  Opcional: limpieza programada con pg_cron
 ```
 
 ---
 
-## 12. Preparado para lo que viene
+## 18. Preparado para lo que viene
 
 La arquitectura no cierra ninguna de las puertas que mencionaste:
 
